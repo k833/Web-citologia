@@ -1,1287 +1,686 @@
-```html
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CitoAtlas Colaborativo — Prácticas de Citología e Histología</title>
-    <!-- Tailwind CSS via CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts: Inter -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            background-color: #f8fafc;
-            color: #0f172a;
-        }
-        /* Evitar desplazamiento táctil al dibujar en el lienzo */
-        #editorCanvas {
-            touch-action: none;
-            cursor: crosshair;
-        }
-        .tab-active {
-            background-color: #0f766e;
-            color: #ffffff;
-            box-shadow: 0 4px 6px -1px rgba(15, 118, 110, 0.25);
-        }
-        .tab-inactive {
-            background-color: #ffffff;
-            color: #475569;
-        }
-        .tab-inactive:hover {
-            background-color: #f1f5f9;
-            color: #0f172a;
-        }
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(6px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-        .animate-fade-in {
-            animation: fadeIn 0.22s ease-out forwards;
-        }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CitoAtlas Colaborativo - Prácticas de Citología</title>
+  <style>
+    :root {
+      --primary: #0f766e;
+      --primary-hover: #115e59;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --success: #16a34a;
+      --danger: #dc2626;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 40px; }
+
+    header {
+      background: var(--primary);
+      color: white;
+      padding: 1rem 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+    }
+    header h1 { font-size: 1.25rem; }
+    .atlas-link {
+      background: rgba(255,255,255,0.2);
+      color: white;
+      text-decoration: none;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .atlas-link:hover { background: rgba(255,255,255,0.3); }
+
+    nav {
+      display: flex;
+      justify-content: center;
+      background: white;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    nav button {
+      flex: 1;
+      max-width: 220px;
+      padding: 14px 10px;
+      border: none;
+      background: none;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+      font-size: 0.95rem;
+    }
+    nav button.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+    }
+
+    main { max-width: 1000px; margin: 20px auto; padding: 0 15px; }
+    .tab { display: none; }
+    .tab.active { display: block; }
+
+    .status-bar {
+      background: #e0f2fe;
+      color: #0369a1;
+      padding: 10px 14px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      font-size: 0.9rem;
+      display: none;
+    }
+    .status-bar.error { background: #fee2e2; color: #b91c1c; display: block; }
+
+    .card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 18px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+      border: 1px solid var(--border);
+    }
+
+    /* Galería */
+    .search-box {
+      width: 100%;
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 16px;
+      font-size: 1rem;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .sample-card {
+      background: white;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: transform 0.15s;
+      display: flex;
+      flex-direction: column;
+    }
+    .sample-card:hover { transform: translateY(-2px); }
+    .sample-card img { width: 100%; height: 190px; object-fit: cover; background: #0f172a; }
+    .sample-info { padding: 12px; flex: 1; }
+    .sample-info h3 { font-size: 1rem; color: var(--primary); }
+    .sample-info .es { font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+    .sample-info p { font-size: 0.85rem; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+    /* Formularios y botones */
+    .form-group { margin-bottom: 14px; }
+    label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 5px; }
+    input[type="text"], textarea, input[type="file"] {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+    }
+    textarea { min-height: 85px; resize: vertical; }
+    .btn {
+      background: var(--primary);
+      color: white;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.95rem;
+    }
+    .btn:hover { background: var(--primary-hover); }
+    .btn-secondary { background: #475569; }
+    .btn-danger { background: var(--danger); }
+    .btn-sm { padding: 6px 10px; font-size: 0.85rem; }
+
+    /* Editor Canvas */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      background: #f8fafc;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      margin-bottom: 10px;
+    }
+    .toolbar button.active-tool { outline: 2px solid var(--primary); background: #ccfbf1; color: var(--primary); }
+    .canvas-wrap {
+      width: 100%;
+      overflow: auto;
+      background: #0f172a;
+      border-radius: 8px;
+      text-align: center;
+      margin-bottom: 14px;
+      min-height: 220px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    canvas { max-width: 100%; height: auto; touch-action: none; cursor: crosshair; display: none; }
+
+    /* Test */
+    .quiz-box { max-width: 680px; margin: 0 auto; text-align: center; }
+    .quiz-img { width: 100%; max-height: 380px; object-fit: contain; background: #0f172a; border-radius: 10px; margin-bottom: 14px; }
+    .feedback {
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 10px;
+      text-align: left;
+      display: none;
+    }
+    .feedback.ok { background: #dcfce7; border: 2px solid var(--success); display: block; }
+    .feedback.fail { background: #fee2e2; border: 2px solid var(--danger); display: block; }
+    .badge-res { font-size: 1.2rem; font-weight: 800; margin-bottom: 6px; }
+    .ok .badge-res { color: var(--success); }
+    .fail .badge-res { color: var(--danger); }
+
+    /* Modal */
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 15px;
+      z-index: 50;
+    }
+    .modal.open { display: flex; }
+    .modal-content {
+      background: white;
+      border-radius: 12px;
+      max-width: 750px;
+      width: 100%;
+      max-height: 92vh;
+      overflow-y: auto;
+      padding: 18px;
+    }
+    .modal-content img { width: 100%; max-height: 420px; object-fit: contain; background: #0f172a; border-radius: 8px; margin: 10px 0; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  </style>
 </head>
-<body class="min-h-screen flex flex-col">
+<body>
 
-    <!-- CABECERA PRINCIPAL -->
-    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <!-- Logo y Título -->
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-teal-700 text-white flex items-center justify-center shadow-md shrink-0">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
-                    </svg>
-                </div>
-                <div>
-                    <h1 class="text-xl font-extrabold tracking-tight text-slate-900 leading-tight">CitoAtlas Colaborativo</h1>
-                    <p class="text-xs text-slate-500 font-medium">Prácticas de Citología e Histología Veterinaria</p>
-                </div>
-            </div>
+  <header>
+    <h1>🔬 CitoAtlas Colaborativo</h1>
+    <a class="atlas-link" href="https://vethistology.ulpgc.es/" target="_blank" rel="noopener">Atlas ULPGC ↗</a>
+  </header>
 
-            <!-- Estado de conexión Firebase y Enlace Atlas ULPGC -->
-            <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
-                <span id="syncStatus" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                    <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
-                    Cargando...
-                </span>
-                <a href="https://vethistology.ulpgc.es/" target="_blank" rel="noopener noreferrer"
-                   class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold bg-teal-50 text-teal-800 border border-teal-200 hover:bg-teal-100 transition">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-                    </svg>
-                    Atlas ULPGC
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 opacity-70" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                    </svg>
-                </a>
-            </div>
+  <nav>
+    <button class="active" data-tab="galeria">Galería</button>
+    <button data-tab="test">Test (Inglés)</button>
+    <button data-tab="subir">+ Subir muestra</button>
+  </nav>
+
+  <main>
+    <div id="statusBar" class="status-bar"></div>
+
+    <!-- PESTAÑA 1: GALERÍA -->
+    <section id="galeria" class="tab active">
+      <input type="text" id="searchInput" class="search-box" placeholder="Buscar muestra en inglés o español..." />
+      <div id="galleryGrid" class="grid"></div>
+      <p id="emptyMsg" style="text-align:center; color:var(--muted); margin-top:30px; display:none;">
+        Todavía no hay muestras subidas. ¡Sube la primera desde la pestaña "+ Subir muestra"!
+      </p>
+    </section>
+
+    <!-- PESTAÑA 2: TEST -->
+    <section id="test" class="tab">
+      <div class="card quiz-box">
+        <div class="row" style="margin-bottom:12px;">
+          <span id="quizStats" style="font-weight:600; color:var(--muted);">Aciertos: 0 | Fallos: 0</span>
+          <button class="btn btn-sm btn-secondary" id="nextQuizBtn">Siguiente muestra →</button>
+        </div>
+        <div id="quizEmpty" style="padding:30px; color:var(--muted); display:none;">
+          Necesitas al menos una muestra en la galería para hacer el test.
+        </div>
+        <div id="quizContent" style="display:none;">
+          <img id="quizImg" class="quiz-img" alt="Muestra de citología" />
+          <p style="font-size:0.9rem; color:var(--muted); margin-bottom:10px;">
+            Escribe el nombre de la muestra en <strong>inglés</strong>:
+          </p>
+          <div style="display:flex; gap:8px;">
+            <input type="text" id="quizAnswer" placeholder="Ej: Simple squamous epithelium" autocomplete="off" />
+            <button class="btn" id="checkQuizBtn">Comprobar</button>
+          </div>
+          <div id="quizFeedback" class="feedback">
+            <div id="quizBadge" class="badge-res"></div>
+            <p id="quizCorrectNames" style="font-weight:700; margin-bottom:6px;"></p>
+            <p id="quizDesc" style="font-size:0.92rem; line-height:1.45;"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PESTAÑA 3: SUBIR MUESTRA -->
+    <section id="subir" class="tab">
+      <div class="card">
+        <h2 style="margin-bottom:14px; font-size:1.15rem;">Subir nueva muestra</h2>
+
+        <div class="form-group">
+          <label for="imageUpload">1. Selecciona la foto de la práctica</label>
+          <input type="file" id="imageUpload" accept="image/*" />
         </div>
 
-        <!-- NAVEGACIÓN PRINCIPAL (3 PESTAÑAS) -->
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-3">
-            <nav class="grid grid-cols-3 gap-2 bg-slate-100 p-1.5 rounded-2xl border border-slate-200" aria-label="Navegación principal">
-                <button id="tabBtn-gallery" onclick="switchTab('gallery')" class="tab-active flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold transition">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
-                    </svg>
-                    <span>Galería</span>
-                    <span id="galleryCountBadge" class="hidden sm:inline-flex items-center justify-center px-2 py-0.5 text-xs rounded-full bg-white/20">0</span>
-                </button>
-                <button id="tabBtn-quiz" onclick="switchTab('quiz')" class="tab-inactive flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold transition">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                    <span>Test en Inglés</span>
-                </button>
-                <button id="tabBtn-upload" onclick="switchTab('upload')" class="tab-inactive flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold transition">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-                    </svg>
-                    <span>Subir Muestra</span>
-                </button>
-            </nav>
+        <div class="form-group">
+          <label>2. Señala estructuras (pincel y texto)</label>
+          <div class="toolbar">
+            <button type="button" class="btn btn-sm btn-secondary active-tool" id="toolBrush">✏️ Pincel</button>
+            <button type="button" class="btn btn-sm btn-secondary" id="toolText">🔤 Texto</button>
+            <input type="color" id="drawColor" value="#ef4444" title="Color" style="width:36px; height:32px; border:none; cursor:pointer;" />
+            <input type="range" id="drawSize" min="2" max="14" value="4" title="Grosor" style="width:80px;" />
+            <button type="button" class="btn btn-sm btn-secondary" id="undoBtn">↩ Deshacer</button>
+            <button type="button" class="btn btn-sm btn-danger" id="clearCanvasBtn">Limpiar</button>
+          </div>
+          <div class="canvas-wrap">
+            <span id="canvasPlaceholder" style="color:#94a3b8; font-size:0.9rem;">Sube una imagen arriba para empezar a señalar</span>
+            <canvas id="editorCanvas"></canvas>
+          </div>
         </div>
-    </header>
 
-    <!-- CONTENIDO PRINCIPAL -->
-    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-
-        <!-- ========================================== -->
-        <!-- PESTAÑA 1: GALERÍA COMPARTIDA              -->
-        <!-- ========================================== -->
-        <section id="view-gallery" class="space-y-6 animate-fade-in">
-            <!-- Barra de búsqueda -->
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-                <div class="relative flex-1">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                    </svg>
-                    <input type="text" id="searchInput" placeholder="Buscar por nombre en inglés, español o descripción..."
-                           class="w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none text-sm transition">
-                </div>
-                <div class="text-sm text-slate-600 font-medium text-right">
-                    <span id="gallerySummaryText">Cargando muestras...</span>
-                </div>
-            </div>
-
-            <!-- Estado vacío -->
-            <div id="emptyGalleryState" class="hidden bg-white rounded-3xl border-2 border-dashed border-slate-300 p-8 sm:p-12 text-center space-y-5">
-                <div class="w-16 h-16 mx-auto rounded-2xl bg-teal-50 text-teal-700 flex items-center justify-center">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                    </svg>
-                </div>
-                <div class="max-w-md mx-auto space-y-2">
-                    <h2 class="text-xl font-bold text-slate-900">La galería aún está vacía</h2>
-                    <p class="text-sm text-slate-600">Sube tu primera foto de prácticas o carga 3 muestras de ejemplo para probar la galería y el test ahora mismo.</p>
-                </div>
-                <div class="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-                    <button id="loadExamplesBtn" onclick="loadSampleExamples()" class="w-full sm:w-auto px-5 py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm shadow-md transition flex items-center justify-center gap-2">
-                        <span>Cargar 3 muestras de ejemplo</span>
-                    </button>
-                    <button onclick="switchTab('upload')" class="w-full sm:w-auto px-5 py-3 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-semibold text-sm transition">
-                        Subir mi propia foto
-                    </button>
-                </div>
-            </div>
-
-            <!-- Cuadrícula de tarjetas -->
-            <div id="galleryGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                <!-- Generado dinámicamente -->
-            </div>
-        </section>
-
-        <!-- ========================================== -->
-        <!-- PESTAÑA 2: TEST EN INGLÉS                  -->
-        <!-- ========================================== -->
-        <section id="view-quiz" class="hidden max-w-3xl mx-auto space-y-6 animate-fade-in">
-            <!-- Estado sin muestras -->
-            <div id="quizEmptyState" class="hidden bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-4 shadow-sm">
-                <h2 class="text-xl font-bold text-slate-900">No hay muestras para el test</h2>
-                <p class="text-sm text-slate-600">Necesitas al menos una muestra guardada en la galería para empezar el test.</p>
-                <button onclick="switchTab('gallery')" class="px-5 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm transition">
-                    Ir a la Galería
-                </button>
-            </div>
-
-            <!-- Panel activo del Test -->
-            <div id="quizActiveContainer" class="hidden space-y-5">
-                <!-- Marcador: Aciertos, Fallos, Racha -->
-                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
-                    <div class="flex flex-wrap items-center gap-2 sm:gap-3">
-                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-sm font-bold">
-                            ✓ Aciertos: <span id="quizCorrectCount">0</span>
-                        </span>
-                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-sm font-bold">
-                            ✗ Fallos: <span id="quizWrongCount">0</span>
-                        </span>
-                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-sm font-bold">
-                            🔥 Racha: <span id="quizStreakCount">0</span>
-                        </span>
-                    </div>
-                    <button onclick="resetQuizStats()" title="Reiniciar marcador" class="text-xs font-semibold text-slate-500 hover:text-teal-700 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 transition">
-                        Reiniciar marcador
-                    </button>
-                </div>
-
-                <!-- Tarjeta de pregunta -->
-                <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
-                    <!-- Imagen (Limpia inicialmente -> Señalizada tras comprobar) -->
-                    <div class="relative bg-slate-900 flex items-center justify-center min-h-[260px] sm:min-h-[360px]">
-                        <img id="quizImage" src="" alt="Muestra para identificar" class="max-h-[440px] w-auto object-contain">
-                        <span id="quizImageBadge" class="absolute top-3 left-3 px-3 py-1 rounded-full text-xs font-bold bg-slate-900/75 text-white backdrop-blur-sm border border-white/15">
-                            🔬 Imagen limpia (sin pistas)
-                        </span>
-                    </div>
-
-                    <!-- Formulario de respuesta -->
-                    <div class="p-5 sm:p-6 space-y-5">
-                        <form id="quizForm" onsubmit="handleQuizSubmit(event)" class="space-y-3">
-                            <label for="quizAnswerInput" class="block text-sm font-bold text-slate-800">
-                                Escribe el nombre de la muestra en <span class="text-teal-700 underline">INGLÉS</span>:
-                            </label>
-                            <div class="flex flex-col sm:flex-row gap-2.5">
-                                <input type="text" id="quizAnswerInput" autocomplete="off" placeholder="Ej: Neutrophil"
-                                       class="flex-1 px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none text-base font-medium transition">
-                                <button type="submit" id="quizSubmitBtn" class="px-6 py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-sm shadow-md transition shrink-0">
-                                    Comprobar
-                                </button>
-                            </div>
-                        </form>
-
-                        <!-- Banner de resultado (Tick verde o X roja) -->
-                        <div id="quizFeedback" class="hidden rounded-2xl p-5 border-2 space-y-4 animate-fade-in">
-                            <div class="flex items-center gap-3">
-                                <div id="quizFeedbackIcon" class="w-11 h-11 rounded-full flex items-center justify-center text-2xl font-extrabold shrink-0"></div>
-                                <div>
-                                    <h3 id="quizFeedbackTitle" class="text-lg font-extrabold"></h3>
-                                    <p id="quizFeedbackSubtitle" class="text-sm font-medium"></p>
-                                </div>
-                            </div>
-
-                            <div class="bg-white/90 rounded-xl p-4 border border-black/5 space-y-2.5">
-                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                                    <div>
-                                        <span class="text-xs font-bold uppercase text-slate-400 block">Nombre correcto (Inglés)</span>
-                                        <span id="quizResultEn" class="font-extrabold text-slate-900 text-base"></span>
-                                    </div>
-                                    <div>
-                                        <span class="text-xs font-bold uppercase text-slate-400 block">Nombre en español</span>
-                                        <span id="quizResultEs" class="font-semibold text-teal-800 text-base"></span>
-                                    </div>
-                                </div>
-                                <div class="pt-2.5 border-t border-slate-200/80">
-                                    <span class="text-xs font-bold uppercase text-teal-700 block mb-1">Cómo identificarla</span>
-                                    <p id="quizResultDesc" class="text-sm text-slate-700 leading-relaxed"></p>
-                                </div>
-                            </div>
-
-                            <div class="flex justify-end">
-                                <button type="button" id="quizNextBtn" onclick="loadNextQuizSample()" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm shadow-md transition flex items-center justify-center gap-2">
-                                    <span>Siguiente muestra</span>
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                                    </svg>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- ========================================== -->
-        <!-- PESTAÑA 3: SUBIR MUESTRA + EDITOR CANVAS   -->
-        <!-- ========================================== -->
-        <section id="view-upload" class="hidden max-w-6xl mx-auto space-y-6 animate-fade-in">
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <!-- Columna Izquierda: Subir foto y Editor Canvas -->
-                <div class="lg:col-span-7 space-y-4">
-                    <div class="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200 shadow-sm space-y-4">
-                        <div class="flex items-center justify-between">
-                            <h2 class="text-base font-bold text-slate-900">1. Foto y señalización de estructuras</h2>
-                            <button type="button" id="changePhotoBtn" onclick="document.getElementById('photoFileInput').click()" class="hidden text-xs font-semibold text-teal-700 hover:text-teal-800 underline">
-                                Cambiar foto
-                            </button>
-                        </div>
-
-                        <!-- Selector / Dropzone -->
-                        <div id="dropZone" onclick="document.getElementById('photoFileInput').click()"
-                             class="border-2 border-dashed border-slate-300 hover:border-teal-500 hover:bg-teal-50/40 rounded-2xl p-8 sm:p-12 text-center cursor-pointer transition space-y-3">
-                            <input type="file" id="photoFileInput" accept="image/*" class="hidden">
-                            <div class="w-14 h-14 mx-auto rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-                                </svg>
-                            </div>
-                            <div>
-                                <p class="text-sm font-bold text-slate-800">Haz clic para subir una foto o arrástrala aquí</p>
-                                <p class="text-xs text-slate-500 mt-1">Se comprimirá automáticamente (máx. 800px) para guardarse rápido en Firebase.</p>
-                            </div>
-                        </div>
-
-                        <!-- Editor Canvas -->
-                        <div id="editorContainer" class="hidden space-y-3">
-                            <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200 space-y-3">
-                                <!-- Herramientas principales -->
-                                <div class="flex flex-wrap items-center justify-between gap-2">
-                                    <div class="flex items-center gap-1.5 bg-white p-1 rounded-xl border border-slate-200">
-                                        <button type="button" id="toolBrushBtn" onclick="setEditorTool('brush')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-700 text-white transition">
-                                            ✏️ Pincel
-                                        </button>
-                                        <button type="button" id="toolTextBtn" onclick="setEditorTool('text')" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 transition">
-                                            🔤 Texto
-                                        </button>
-                                    </div>
-                                    <div class="flex items-center gap-1.5">
-                                        <button type="button" onclick="undoAnnotation()" class="px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-700 transition">
-                                            ↩ Deshacer
-                                        </button>
-                                        <button type="button" onclick="clearAnnotations()" class="px-3 py-1.5 rounded-xl bg-white border border-rose-200 hover:bg-rose-50 text-xs font-semibold text-rose-600 transition">
-                                            🗑 Limpiar dibujo
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <!-- Colores y Grosor/Tamaño -->
-                                <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/80">
-                                    <div class="flex items-center gap-2">
-                                        <span class="text-xs font-semibold text-slate-500">Color:</span>
-                                        <div id="colorPalette" class="flex items-center gap-1.5"></div>
-                                    </div>
-                                    <div class="flex items-center gap-2">
-                                        <span id="sizeLabel" class="text-xs font-semibold text-slate-500">Grosor:</span>
-                                        <input type="range" id="toolSizeSlider" min="2" max="14" value="4" class="w-24 accent-teal-700">
-                                        <span id="toolSizeValue" class="text-xs font-bold text-slate-700 w-5 text-right">4</span>
-                                    </div>
-                                </div>
-
-                                <!-- Caja de texto en línea para el modo Texto -->
-                                <div id="inlineTextBox" class="hidden pt-2 border-t border-slate-200/80">
-                                    <label for="inlineTextInput" class="block text-xs font-bold text-teal-800 mb-1">
-                                        Escribe la etiqueta y luego haz clic sobre la imagen para colocarla:
-                                    </label>
-                                    <input type="text" id="inlineTextInput" placeholder="Ej: Núcleo multilobulado, Citoplasma..."
-                                           class="w-full px-3 py-2 rounded-xl border border-teal-300 bg-white focus:ring-2 focus:ring-teal-500 outline-none text-sm">
-                                </div>
-                            </div>
-
-                            <!-- Lienzo HTML5 -->
-                            <div class="relative rounded-2xl overflow-hidden bg-slate-900 border border-slate-300 flex items-center justify-center">
-                                <canvas id="editorCanvas" class="max-w-full h-auto block"></canvas>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Columna Derecha: Formulario de datos -->
-                <div class="lg:col-span-5">
-                    <form id="uploadForm" onsubmit="handleSaveSample(event)" class="bg-white p-5 sm:p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
-                        <h2 class="text-base font-bold text-slate-900">2. Datos de la muestra</h2>
-
-                        <div>
-                            <label for="inputNameEn" class="block text-xs font-bold uppercase tracking-wide text-slate-600 mb-1">
-                                Nombre en inglés <span class="text-rose-500">*</span>
-                            </label>
-                            <input type="text" id="inputNameEn" required placeholder="Ej: Neutrophil"
-                                   class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none text-sm">
-                            <p class="text-[11px] text-slate-400 mt-1">Será la respuesta correcta en el Test en Inglés.</p>
-                        </div>
-
-                        <div>
-                            <label for="inputNameEs" class="block text-xs font-bold uppercase tracking-wide text-slate-600 mb-1">
-                                Nombre en español <span class="text-rose-500">*</span>
-                            </label>
-                            <input type="text" id="inputNameEs" required placeholder="Ej: Neutrófilo"
-                                   class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none text-sm">
-                        </div>
-
-                        <div>
-                            <label for="inputDescription" class="block text-xs font-bold uppercase tracking-wide text-slate-600 mb-1">
-                                Breve descripción de cómo identificarla <span class="text-rose-500">*</span>
-                            </label>
-                            <textarea id="inputDescription" required rows="4" placeholder="Ej: Leucocito polimorfonuclear con núcleo segmentado en 3 a 5 lóbulos unidos por finos filamentos de cromatina..."
-                                      class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none text-sm resize-none"></textarea>
-                        </div>
-
-                        <div>
-                            <label for="inputAuthor" class="block text-xs font-bold uppercase tracking-wide text-slate-600 mb-1">
-                                Autor / Estudiante (opcional)
-                            </label>
-                            <input type="text" id="inputAuthor" placeholder="Ej: Laura M. - Grupo 1"
-                                   class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none text-sm">
-                        </div>
-
-                        <button type="submit" id="saveSampleBtn"
-                                class="w-full py-3.5 px-5 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:bg-slate-400 text-white font-bold text-sm shadow-md transition flex items-center justify-center gap-2">
-                            <svg id="saveSpinner" class="hidden animate-spin w-4 h-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
-                            </svg>
-                            <span id="saveBtnText">Guardar muestra en Firebase</span>
-                        </button>
-                    </form>
-                </div>
-            </div>
-        </section>
-    </main>
-
-    <!-- ========================================== -->
-    <!-- MODAL VISOR DE MUESTRA (DESDE GALERÍA)     -->
-    <!-- ========================================== -->
-    <div id="sampleViewerModal" class="hidden fixed inset-0 z-40 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6" onclick="closeSampleViewer(event)">
-        <div class="bg-white rounded-3xl max-w-3xl w-full max-h-[92vh] overflow-y-auto shadow-2xl animate-fade-in" onclick="event.stopPropagation()">
-            <!-- Cabecera Modal -->
-            <div class="flex items-center justify-between px-5 py-4 border-b border-slate-200 sticky top-0 bg-white z-10">
-                <div class="min-w-0 pr-4">
-                    <h3 id="viewerTitleEn" class="text-lg font-extrabold text-slate-900 truncate"></h3>
-                    <p id="viewerTitleEs" class="text-sm font-semibold text-teal-700 truncate"></p>
-                </div>
-                <button onclick="closeSampleViewer()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold transition">✕</button>
-            </div>
-
-            <!-- Imagen + Selector Con señalizaciones / Imagen limpia -->
-            <div class="bg-slate-900 p-3 flex flex-col items-center gap-3">
-                <div class="flex items-center gap-2 bg-slate-800 p-1 rounded-xl">
-                    <button id="viewerBtnAnnotated" onclick="setViewerMode('annotated')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-teal-600 text-white transition">
-                        🖍 Con señalizaciones
-                    </button>
-                    <button id="viewerBtnClean" onclick="setViewerMode('clean')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">
-                        🔬 Imagen limpia
-                    </button>
-                </div>
-                <img id="viewerImg" src="" alt="Vista detallada" class="max-h-[52vh] w-auto object-contain rounded-xl">
-            </div>
-
-            <!-- Descripción y botón eliminar -->
-            <div class="p-5 sm:p-6 space-y-4">
-                <div>
-                    <span class="text-xs font-bold uppercase tracking-wider text-teal-700 block mb-1">Cómo identificarla</span>
-                    <p id="viewerDesc" class="text-sm text-slate-700 leading-relaxed"></p>
-                </div>
-                <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-                    <span id="viewerMeta" class="text-xs text-slate-400"></span>
-                    <button onclick="openDeleteConfirm()" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition">
-                        🗑 Eliminar muestra
-                    </button>
-                </div>
-            </div>
+        <div class="form-group">
+          <label for="nameEn">3. Nombre en inglés (se usará en el test)</label>
+          <input type="text" id="nameEn" placeholder="Ej: Pseudostratified ciliated columnar epithelium" />
         </div>
+
+        <div class="form-group">
+          <label for="nameEs">4. Nombre en español</label>
+          <input type="text" id="nameEs" placeholder="Ej: Epitelio cilíndrico pseudoestratificado ciliado" />
+        </div>
+
+        <div class="form-group">
+          <label for="descInput">5. Cómo identificarla (descripción)</label>
+          <textarea id="descInput" placeholder="Describe núcleos, tinción, células clave, cilios, etc."></textarea>
+        </div>
+
+        <button class="btn" id="saveSampleBtn" style="width:100%;">Guardar y publicar muestra</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL DETALLE -->
+  <div id="detailModal" class="modal">
+    <div class="modal-content">
+      <div class="row">
+        <div>
+          <h2 id="modalEn" style="color:var(--primary); font-size:1.2rem;"></h2>
+          <p id="modalEs" style="color:var(--muted); font-size:0.95rem;"></p>
+        </div>
+        <button class="btn btn-sm btn-secondary" id="closeModalBtn">Cerrar ✕</button>
+      </div>
+      <img id="modalImg" alt="Detalle muestra" />
+      <div class="row" style="margin-bottom:12px;">
+        <button class="btn btn-sm" id="toggleImgBtn">Ver imagen limpia</button>
+        <button class="btn btn-sm btn-danger" id="deleteSampleBtn">Eliminar muestra</button>
+      </div>
+      <p id="modalDesc" style="line-height:1.5; font-size:0.95rem;"></p>
     </div>
+  </div>
 
-    <!-- ========================================== -->
-    <!-- MODAL DE CONFIRMACIÓN DE BORRADO           -->
-    <!-- ========================================== -->
-    <div id="deleteConfirmModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4 animate-fade-in">
-            <h3 class="text-lg font-bold text-slate-900">¿Eliminar esta muestra?</h3>
-            <p class="text-sm text-slate-600">Se borrará permanentemente de Firebase para todos los estudiantes.</p>
-            <div class="flex justify-end gap-2 pt-2">
-                <button onclick="closeDeleteConfirm()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancelar</button>
-                <button id="confirmDeleteBtn" class="px-4 py-2 rounded-xl text-sm font-bold bg-rose-600 text-white hover:bg-rose-700">Sí, eliminar</button>
-            </div>
-        </div>
-    </div>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-    <!-- CONTENEDOR DE NOTIFICACIONES (TOASTS) -->
-    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+    const firebaseConfig = {
+      apiKey: "AIzaSyCRffglR7E19o-LEAmLW8oi_qWwEE_udQw",
+      authDomain: "citologiaweb.firebaseapp.com",
+      projectId: "citologiaweb",
+      storageBucket: "citologiaweb.firebasestorage.app",
+      messagingSenderId: "901447249937",
+      appId: "1:901447249937:web:136df746471eea82d141b0",
+      measurementId: "G-EFGN0P715M"
+    };
 
-    <!-- ========================================== -->
-    <!-- LÓGICA DE FIREBASE Y APLICACIÓN            -->
-    <!-- ========================================== -->
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-        import {
-            getFirestore,
-            collection,
-            addDoc,
-            deleteDoc,
-            doc,
-            onSnapshot,
-            serverTimestamp,
-            query,
-            orderBy
-        } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const colRef = collection(db, "muestras");
 
-        // Configuración exacta de Firebase del usuario
-        const firebaseConfig = {
-            apiKey: "AIzaSyCRffglR7E19o-LEAmLW8oi_qWwEE_udQw",
-            authDomain: "citologiaweb.firebaseapp.com",
-            projectId: "citologiaweb",
-            storageBucket: "citologiaweb.firebasestorage.app",
-            messagingSenderId: "901447249937",
-            appId: "1:901447249937:web:136df746471eea82d141b0",
-            measurementId: "G-EFGN0P715M"
+    let samples = [];
+    let currentModalSample = null;
+    let showingAnnotated = true;
+
+    // Estado del test
+    let currentQuiz = null;
+    let hits = 0;
+    let misses = 0;
+
+    // Estado del editor
+    const canvas = document.getElementById("editorCanvas");
+    const ctx = canvas.getContext("2d");
+    let baseImage = null;
+    let cleanDataUrl = "";
+    let tool = "brush";
+    let isDrawing = false;
+    let history = [];
+
+    const statusBar = document.getElementById("statusBar");
+    function showError(msg) {
+      statusBar.textContent = msg;
+      statusBar.className = "status-bar error";
+    }
+
+    // Navegación por pestañas
+    document.querySelectorAll("nav button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+        if (btn.dataset.tab === "test" && !currentQuiz) loadNextQuiz();
+      });
+    });
+
+    // Escuchar Firestore en tiempo real
+    const q = query(colRef, orderBy("createdAt", "desc"));
+    onSnapshot(q, (snapshot) => {
+      statusBar.className = "status-bar";
+      samples = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderGallery();
+      if (document.getElementById("test").classList.contains("active") && !currentQuiz) {
+        loadNextQuiz();
+      }
+    }, (err) => {
+      console.error(err);
+      showError("Error de Firebase: " + err.message + " — Revisa que las reglas de Firestore estén publicadas.");
+    });
+
+    // Renderizar Galería
+    const searchInput = document.getElementById("searchInput");
+    searchInput.addEventListener("input", renderGallery);
+
+    function renderGallery() {
+      const grid = document.getElementById("galleryGrid");
+      const emptyMsg = document.getElementById("emptyMsg");
+      const term = searchInput.value.trim().toLowerCase();
+      const filtered = samples.filter(s =>
+        (s.nameEn || "").toLowerCase().includes(term) ||
+        (s.nameEs || "").toLowerCase().includes(term)
+      );
+
+      grid.innerHTML = "";
+      emptyMsg.style.display = filtered.length ? "none" : "block";
+
+      filtered.forEach(s => {
+        const card = document.createElement("div");
+        card.className = "sample-card";
+        card.innerHTML = `
+          <img src="${s.annotatedImg || s.cleanImg}" alt="${s.nameEn}">
+          <div class="sample-info">
+            <h3>${s.nameEn}</h3>
+            <div class="es">${s.nameEs}</div>
+            <p>${s.description || ""}</p>
+          </div>
+        `;
+        card.addEventListener("click", () => openModal(s));
+        grid.appendChild(card);
+      });
+    }
+
+    // Modal
+    const modal = document.getElementById("detailModal");
+    function openModal(sample) {
+      currentModalSample = sample;
+      showingAnnotated = true;
+      document.getElementById("modalEn").textContent = sample.nameEn;
+      document.getElementById("modalEs").textContent = sample.nameEs;
+      document.getElementById("modalDesc").textContent = sample.description || "Sin descripción.";
+      document.getElementById("modalImg").src = sample.annotatedImg || sample.cleanImg;
+      document.getElementById("toggleImgBtn").textContent = "Ver imagen limpia";
+      modal.classList.add("open");
+    }
+
+    document.getElementById("closeModalBtn").addEventListener("click", () => modal.classList.remove("open"));
+    modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.remove("open"); });
+
+    document.getElementById("toggleImgBtn").addEventListener("click", () => {
+      if (!currentModalSample) return;
+      showingAnnotated = !showingAnnotated;
+      document.getElementById("modalImg").src = showingAnnotated
+        ? (currentModalSample.annotatedImg || currentModalSample.cleanImg)
+        : currentModalSample.cleanImg;
+      document.getElementById("toggleImgBtn").textContent = showingAnnotated
+        ? "Ver imagen limpia"
+        : "Ver con señalizaciones";
+    });
+
+    document.getElementById("deleteSampleBtn").addEventListener("click", async () => {
+      if (!currentModalSample) return;
+      if (!confirm("¿Seguro que quieres eliminar esta muestra para todos?")) return;
+      try {
+        await deleteDoc(doc(db, "muestras", currentModalSample.id));
+        modal.classList.remove("open");
+      } catch (err) {
+        alert("Error al eliminar: " + err.message);
+      }
+    });
+
+    // Editor Canvas
+    document.getElementById("toolBrush").addEventListener("click", () => {
+      tool = "brush";
+      document.getElementById("toolBrush").classList.add("active-tool");
+      document.getElementById("toolText").classList.remove("active-tool");
+    });
+    document.getElementById("toolText").addEventListener("click", () => {
+      tool = "text";
+      document.getElementById("toolText").classList.add("active-tool");
+      document.getElementById("toolBrush").classList.remove("active-tool");
+    });
+
+    document.getElementById("imageUpload").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 800;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          baseImage = img;
+          cleanDataUrl = canvas.toDataURL("image/jpeg", 0.72);
+          history = [canvas.toDataURL()];
+          canvas.style.display = "block";
+          document.getElementById("canvasPlaceholder").style.display = "none";
         };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
 
-        // Inicializar Firebase y Firestore
-        const app = initializeApp(firebaseConfig);
-        const db = getFirestore(app);
-        const muestrasCol = collection(db, "muestras");
+    function getPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return {
+        x: (clientX - rect.left) * (canvas.width / rect.width),
+        y: (clientY - rect.top) * (canvas.height / rect.height)
+      };
+    }
 
-        // Estado global de la app
-        let samples = [];
-        let activeViewerSample = null;
+    function startDraw(e) {
+      if (!baseImage) return;
+      e.preventDefault();
+      const pos = getPos(e);
+      const color = document.getElementById("drawColor").value;
+      const size = Number(document.getElementById("drawSize").value);
 
-        // Estado del Test
-        let currentQuizSample = null;
-        let lastQuizSampleId = null;
-        let quizCorrect = 0;
-        let quizWrong = 0;
-        let quizStreak = 0;
-        let quizAnswered = false;
-
-        // Estado del Editor Canvas
-        const COLORS = [
-            { name: 'Rojo', hex: '#ef4444' },
-            { name: 'Amarillo', hex: '#eab308' },
-            { name: 'Verde', hex: '#22c55e' },
-            { name: 'Azul', hex: '#3b82f6' },
-            { name: 'Blanco', hex: '#ffffff' },
-            { name: 'Negro', hex: '#0f172a' }
-        ];
-        let editorTool = 'brush'; // 'brush' | 'text'
-        let editorColor = '#ef4444';
-        let editorSize = 4;
-        let baseImage = null;
-        let annotations = [];
-        let isDrawing = false;
-        let currentStroke = null;
-
-        const canvas = document.getElementById('editorCanvas');
-        const ctx = canvas.getContext('2d');
-
-        // ------------------------------------------
-        // 1. SUSCRIPCIÓN EN TIEMPO REAL A FIRESTORE
-        // ------------------------------------------
-        const statusEl = document.getElementById('syncStatus');
-
-        function setConnectionStatus(state, text) {
-            if (state === 'ok') {
-                statusEl.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200";
-                statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span> ${text}`;
-            } else if (state === 'error') {
-                statusEl.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200";
-                statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span> ${text}`;
-            } else {
-                statusEl.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200";
-                statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span> ${text}`;
-            }
+      if (tool === "text") {
+        const txt = prompt("Escribe la etiqueta para esta estructura:");
+        if (txt && txt.trim()) {
+          ctx.font = `bold ${Math.max(16, size * 4)}px sans-serif`;
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = "#000000";
+          ctx.strokeText(txt.trim(), pos.x, pos.y);
+          ctx.fillStyle = color;
+          ctx.fillText(txt.trim(), pos.x, pos.y);
+          history.push(canvas.toDataURL());
         }
+        return;
+      }
 
-        const q = query(muestrasCol, orderBy("createdAt", "desc"));
-        onSnapshot(q, (snapshot) => {
-            const loaded = [];
-            snapshot.forEach((docSnap) => {
-                loaded.push({ id: docSnap.id, ...docSnap.data() });
-            });
-            samples = loaded;
-            setConnectionStatus('ok', 'Conectado a Firebase');
-            document.getElementById('galleryCountBadge').textContent = samples.length;
-            renderGallery();
+      isDrawing = true;
+      ctx.beginPath();
+      ctx.moveTo(pos.x, pos.y);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = size;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+    }
 
-            // Si estamos en el test y aún no hay muestra cargada, cargar una
-            if (!document.getElementById('view-quiz').classList.contains('hidden') && !currentQuizSample && samples.length > 0) {
-                loadNextQuizSample();
-            }
-        }, (error) => {
-            console.error("Error en Firestore:", error);
-            setConnectionStatus('error', 'Error de conexión');
-            showToast('Error al leer Firestore. Revisa las reglas de seguridad de tu proyecto.', 'error');
+    function moveDraw(e) {
+      if (!isDrawing) return;
+      e.preventDefault();
+      const pos = getPos(e);
+      ctx.lineTo(pos.x, pos.y);
+      ctx.stroke();
+    }
+
+    function endDraw() {
+      if (!isDrawing) return;
+      isDrawing = false;
+      history.push(canvas.toDataURL());
+    }
+
+    canvas.addEventListener("mousedown", startDraw);
+    canvas.addEventListener("mousemove", moveDraw);
+    window.addEventListener("mouseup", endDraw);
+    canvas.addEventListener("touchstart", startDraw, { passive: false });
+    canvas.addEventListener("touchmove", moveDraw, { passive: false });
+    window.addEventListener("touchend", endDraw);
+
+    document.getElementById("undoBtn").addEventListener("click", () => {
+      if (history.length <= 1) return;
+      history.pop();
+      const img = new Image();
+      img.onload = () => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0);
+      };
+      img.src = history[history.length - 1];
+    });
+
+    document.getElementById("clearCanvasBtn").addEventListener("click", () => {
+      if (!baseImage) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(baseImage, 0, 0, canvas.width, canvas.height);
+      history = [canvas.toDataURL()];
+    });
+
+    // Guardar en Firestore
+    document.getElementById("saveSampleBtn").addEventListener("click", async () => {
+      const nameEn = document.getElementById("nameEn").value.trim();
+      const nameEs = document.getElementById("nameEs").value.trim();
+      const description = document.getElementById("descInput").value.trim();
+
+      if (!baseImage || !nameEn || !nameEs) {
+        alert("Sube una imagen y rellena el nombre en inglés y en español.");
+        return;
+      }
+
+      const btn = document.getElementById("saveSampleBtn");
+      btn.disabled = true;
+      btn.textContent = "Guardando...";
+
+      try {
+        const annotatedDataUrl = canvas.toDataURL("image/jpeg", 0.72);
+        await addDoc(colRef, {
+          nameEn,
+          nameEs,
+          description,
+          cleanImg: cleanDataUrl,
+          annotatedImg: annotatedDataUrl,
+          createdAt: Date.now()
         });
 
-        // ------------------------------------------
-        // 2. NAVEGACIÓN DE PESTAÑAS
-        // ------------------------------------------
-        window.switchTab = function(tabName) {
-            ['gallery', 'quiz', 'upload'].forEach(t => {
-                document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tabName);
-                const btn = document.getElementById(`tabBtn-${t}`);
-                if (t === tabName) {
-                    btn.classList.add('tab-active');
-                    btn.classList.remove('tab-inactive');
-                } else {
-                    btn.classList.remove('tab-active');
-                    btn.classList.add('tab-inactive');
-                }
-            });
-
-            if (tabName === 'quiz') {
-                initQuizView();
-            }
-        };
-
-        // ------------------------------------------
-        // 3. GALERÍA Y VISOR MODAL
-        // ------------------------------------------
-        document.getElementById('searchInput').addEventListener('input', renderGallery);
-
-        function renderGallery() {
-            const grid = document.getElementById('galleryGrid');
-            const emptyState = document.getElementById('emptyGalleryState');
-            const summaryText = document.getElementById('gallerySummaryText');
-            const term = document.getElementById('searchInput').value.trim().toLowerCase();
-
-            if (samples.length === 0) {
-                grid.innerHTML = '';
-                emptyState.classList.remove('hidden');
-                summaryText.textContent = '0 muestras guardadas';
-                return;
-            }
-
-            emptyState.classList.add('hidden');
-            const filtered = samples.filter(s => {
-                if (!term) return true;
-                return (s.nameEn || '').toLowerCase().includes(term) ||
-                       (s.nameEs || '').toLowerCase().includes(term) ||
-                       (s.description || '').toLowerCase().includes(term);
-            });
-
-            summaryText.textContent = `Mostrando ${filtered.length} de ${samples.length} muestras`;
-
-            if (filtered.length === 0) {
-                grid.innerHTML = `
-                    <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-500 text-sm">
-                        No hay resultados para "<strong>${escapeHtml(term)}</strong>".
-                    </div>`;
-                return;
-            }
-
-            grid.innerHTML = filtered.map(sample => {
-                const thumb = sample.annotatedImage || sample.cleanImage;
-                const snippet = (sample.description || '').length > 105
-                    ? sample.description.slice(0, 105) + '...'
-                    : (sample.description || '');
-                return `
-                <article onclick="openSampleViewer('${sample.id}')"
-                         class="bg-white rounded-3xl border border-slate-200 shadow-sm hover:shadow-md hover:border-teal-300 transition overflow-hidden flex flex-col cursor-pointer group">
-                    <div class="relative bg-slate-900 aspect-[4/3] overflow-hidden">
-                        <img src="${thumb}" alt="${escapeHtml(sample.nameEn)}"
-                             class="w-full h-full object-cover transition duration-300 group-hover:scale-105">
-                        <span class="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-900/75 text-white backdrop-blur-sm">
-                            Ver detalle
-                        </span>
-                    </div>
-                    <div class="p-5 flex-1 flex flex-col justify-between space-y-2">
-                        <div>
-                            <h3 class="text-base font-extrabold text-slate-900 leading-snug">${escapeHtml(sample.nameEn)}</h3>
-                            <p class="text-sm font-semibold text-teal-700">${escapeHtml(sample.nameEs)}</p>
-                            <p class="text-xs text-slate-600 leading-relaxed mt-2">${escapeHtml(snippet)}</p>
-                        </div>
-                        <div class="pt-3 border-t border-slate-100 text-[11px] text-slate-400 font-medium">
-                            Subido por <span class="text-slate-600">${escapeHtml(sample.author || 'Anónimo')}</span>
-                        </div>
-                    </div>
-                </article>`;
-            }).join('');
-        }
-
-        window.openSampleViewer = function(id) {
-            const sample = samples.find(s => s.id === id);
-            if (!sample) return;
-            activeViewerSample = sample;
-
-            document.getElementById('viewerTitleEn').textContent = sample.nameEn || '';
-            document.getElementById('viewerTitleEs').textContent = sample.nameEs || '';
-            document.getElementById('viewerDesc').textContent = sample.description || '';
-
-            let dateStr = '';
-            if (sample.createdAt && typeof sample.createdAt.toDate === 'function') {
-                dateStr = ' · ' + sample.createdAt.toDate().toLocaleDateString('es-ES');
-            }
-            document.getElementById('viewerMeta').textContent = `Autor: ${sample.author || 'Anónimo'}${dateStr}`;
-
-            setViewerMode('annotated');
-            document.getElementById('sampleViewerModal').classList.remove('hidden');
-        };
-
-        window.setViewerMode = function(mode) {
-            if (!activeViewerSample) return;
-            const imgEl = document.getElementById('viewerImg');
-            const btnAnn = document.getElementById('viewerBtnAnnotated');
-            const btnClean = document.getElementById('viewerBtnClean');
-
-            if (mode === 'annotated') {
-                imgEl.src = activeViewerSample.annotatedImage || activeViewerSample.cleanImage;
-                btnAnn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-teal-600 text-white transition';
-                btnClean.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition';
-            } else {
-                imgEl.src = activeViewerSample.cleanImage || activeViewerSample.annotatedImage;
-                btnClean.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-teal-600 text-white transition';
-                btnAnn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition';
-            }
-        };
-
-        window.closeSampleViewer = function() {
-            document.getElementById('sampleViewerModal').classList.add('hidden');
-            activeViewerSample = null;
-        };
-
-        window.openDeleteConfirm = function() {
-            if (!activeViewerSample) return;
-            document.getElementById('deleteConfirmModal').classList.remove('hidden');
-        };
-
-        window.closeDeleteConfirm = function() {
-            document.getElementById('deleteConfirmModal').classList.add('hidden');
-        };
-
-        document.getElementById('confirmDeleteBtn').addEventListener('click', async () => {
-            if (!activeViewerSample) return;
-            const idToDelete = activeViewerSample.id;
-            closeDeleteConfirm();
-            closeSampleViewer();
-            try {
-                await deleteDoc(doc(db, "muestras", idToDelete));
-                showToast('Muestra eliminada correctamente.', 'success');
-            } catch (err) {
-                console.error(err);
-                showToast('No se pudo eliminar. Comprueba los permisos de Firestore.', 'error');
-            }
-        });
-
-        // ------------------------------------------
-        // 4. GENERAR 3 MUESTRAS DE EJEMPLO SINTÉTICAS
-        // ------------------------------------------
-        window.loadSampleExamples = async function() {
-            const btn = document.getElementById('loadExamplesBtn');
-            btn.disabled = true;
-            btn.textContent = 'Guardando ejemplos...';
-
-            const examples = [
-                {
-                    nameEn: 'Neutrophil',
-                    nameEs: 'Neutrófilo',
-                    description: 'Leucocito con núcleo multilobulado (3 a 5 lóbulos unidos por finos puentes de cromatina) y citoplasma claro con gránulos muy finos.',
-                    author: 'Ejemplo CitoAtlas',
-                    type: 'neutrophil'
-                },
-                {
-                    nameEn: 'Squamous epithelial cell',
-                    nameEs: 'Célula epitelial escamosa',
-                    description: 'Célula grande, plana y de bordes angulosos/poligonales con abundante citoplasma pálido y un núcleo pequeño, central y picnótico (o ausente si está queratinizada).',
-                    author: 'Ejemplo CitoAtlas',
-                    type: 'squamous'
-                },
-                {
-                    nameEn: 'Erythrocyte',
-                    nameEs: 'Eritrocito',
-                    description: 'Célula anucleada en mamíferos, con forma de disco bicóncavo, tinción eosinófila (rosada-anaranjada) y zona central más pálida.',
-                    author: 'Ejemplo CitoAtlas',
-                    type: 'erythrocyte'
-                }
-            ];
-
-            try {
-                for (const ex of examples) {
-                    const { cleanImage, annotatedImage } = generateCytologyIllustration(ex.type);
-                    await addDoc(muestrasCol, {
-                        nameEn: ex.nameEn,
-                        nameEs: ex.nameEs,
-                        description: ex.description,
-                        author: ex.author,
-                        cleanImage,
-                        annotatedImage,
-                        createdAt: serverTimestamp()
-                    });
-                }
-                showToast('¡3 muestras de ejemplo guardadas en Firebase!', 'success');
-            } catch (err) {
-                console.error(err);
-                showToast('Error al guardar ejemplos. Verifica que las reglas de Firestore permitan escritura.', 'error');
-            } finally {
-                btn.disabled = false;
-                btn.textContent = 'Cargar 3 muestras de ejemplo';
-            }
-        };
-
-        function generateCytologyIllustration(type) {
-            const c = document.createElement('canvas');
-            c.width = 640;
-            c.height = 480;
-            const g = c.getContext('2d');
-
-            // Fondo de campo microscópico suave
-            g.fillStyle = '#f8f4fa';
-            g.fillRect(0, 0, 640, 480);
-
-            if (type === 'neutrophil') {
-                // Eritrocitos de fondo
-                g.fillStyle = '#fca5a5';
-                [[110, 120], [520, 140], [140, 370], [490, 350]].forEach(([x, y]) => {
-                    g.beginPath(); g.arc(x, y, 42, 0, Math.PI * 2); g.fill();
-                    g.fillStyle = '#fecaca';
-                    g.beginPath(); g.arc(x, y, 18, 0, Math.PI * 2); g.fill();
-                    g.fillStyle = '#fca5a5';
-                });
-                // Citoplasma neutrófilo
-                g.fillStyle = '#e9d5ff';
-                g.strokeStyle = '#a855f7';
-                g.lineWidth = 3;
-                g.beginPath(); g.arc(320, 240, 95, 0, Math.PI * 2); g.fill(); g.stroke();
-                // Núcleo multilobulado (4 lóbulos conectados)
-                g.strokeStyle = '#4c1d95';
-                g.lineWidth = 6;
-                g.beginPath();
-                g.moveTo(275, 225); g.lineTo(315, 195); g.lineTo(365, 225); g.lineTo(340, 280);
-                g.stroke();
-                g.fillStyle = '#4c1d95';
-                [[275, 225, 24], [315, 195, 22], [365, 225, 25], [340, 280, 23]].forEach(([x, y, r]) => {
-                    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-                });
-            } else if (type === 'squamous') {
-                // Célula poligonal grande
-                g.fillStyle = '#dbeafe';
-                g.strokeStyle = '#3b82f6';
-                g.lineWidth = 3;
-                g.beginPath();
-                g.moveTo(160, 180); g.lineTo(310, 95); g.lineTo(485, 165);
-                g.lineTo(460, 330); g.lineTo(295, 395); g.lineTo(145, 310);
-                g.closePath();
-                g.fill(); g.stroke();
-                // Núcleo pequeño central picnótico
-                g.fillStyle = '#312e81';
-                g.beginPath(); g.arc(315, 245, 18, 0, Math.PI * 2); g.fill();
-            } else if (type === 'erythrocyte') {
-                // Varios eritrocitos bicóncavos con palidez central
-                const cells = [[320, 240, 68], [175, 175, 58], [465, 190, 60], [210, 340, 56], [440, 345, 58]];
-                cells.forEach(([x, y, r]) => {
-                    g.fillStyle = '#f87171';
-                    g.strokeStyle = '#dc2626';
-                    g.lineWidth = 2.5;
-                    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke();
-                    // Palidez central
-                    g.fillStyle = '#fee2e2';
-                    g.beginPath(); g.arc(x, y, r * 0.42, 0, Math.PI * 2); g.fill();
-                });
-            }
-
-            const cleanImage = c.toDataURL('image/jpeg', 0.72);
-
-            // Añadir señalizaciones
-            const drawLabel = (text, x, y, color) => {
-                g.font = 'bold 20px Inter, sans-serif';
-                g.strokeStyle = 'rgba(15, 23, 42, 0.9)';
-                g.lineWidth = 5;
-                g.strokeText(text, x, y);
-                g.fillStyle = color;
-                g.fillText(text, x, y);
-            };
-
-            if (type === 'neutrophil') {
-                g.strokeStyle = '#ef4444'; g.lineWidth = 4;
-                g.beginPath(); g.arc(320, 235, 72, 0, Math.PI * 2); g.stroke();
-                drawLabel('Núcleo multilobulado', 210, 125, '#eab308');
-                drawLabel('Citoplasma claro', 395, 325, '#22c55e');
-            } else if (type === 'squamous') {
-                g.strokeStyle = '#ef4444'; g.lineWidth = 4;
-                g.beginPath(); g.arc(315, 245, 32, 0, Math.PI * 2); g.stroke();
-                drawLabel('Núcleo pequeño central', 210, 195, '#eab308');
-                drawLabel('Bordes angulosos', 400, 125, '#ef4444');
-            } else if (type === 'erythrocyte') {
-                g.strokeStyle = '#3b82f6'; g.lineWidth = 4;
-                g.beginPath(); g.arc(320, 240, 32, 0, Math.PI * 2); g.stroke();
-                drawLabel('Palidez central', 245, 155, '#eab308');
-                drawLabel('Sin núcleo', 395, 285, '#ffffff');
-            }
-
-            const annotatedImage = c.toDataURL('image/jpeg', 0.72);
-            return { cleanImage, annotatedImage };
-        }
-
-        // ------------------------------------------
-        // 5. MODO TEST EN INGLÉS
-        // ------------------------------------------
-        function initQuizView() {
-            const emptyEl = document.getElementById('quizEmptyState');
-            const activeEl = document.getElementById('quizActiveContainer');
-            if (samples.length === 0) {
-                emptyEl.classList.remove('hidden');
-                activeEl.classList.add('hidden');
-                return;
-            }
-            emptyEl.classList.add('hidden');
-            activeEl.classList.remove('hidden');
-            if (!currentQuizSample) {
-                loadNextQuizSample();
-            }
-        }
-
-        window.resetQuizStats = function() {
-            quizCorrect = 0;
-            quizWrong = 0;
-            quizStreak = 0;
-            updateQuizScoreUI();
-            loadNextQuizSample();
-        };
-
-        function updateQuizScoreUI() {
-            document.getElementById('quizCorrectCount').textContent = quizCorrect;
-            document.getElementById('quizWrongCount').textContent = quizWrong;
-            document.getElementById('quizStreakCount').textContent = quizStreak;
-        }
-
-        window.loadNextQuizSample = function() {
-            if (samples.length === 0) return;
-
-            let candidates = samples;
-            if (samples.length > 1 && lastQuizSampleId) {
-                candidates = samples.filter(s => s.id !== lastQuizSampleId);
-            }
-            currentQuizSample = candidates[Math.floor(Math.random() * candidates.length)];
-            lastQuizSampleId = currentQuizSample.id;
-            quizAnswered = false;
-
-            // Mostrar SOLO imagen limpia
-            document.getElementById('quizImage').src = currentQuizSample.cleanImage || currentQuizSample.annotatedImage;
-            document.getElementById('quizImageBadge').textContent = '🔬 Imagen limpia (sin pistas)';
-            document.getElementById('quizImageBadge').className = 'absolute top-3 left-3 px-3 py-1 rounded-full text-xs font-bold bg-slate-900/75 text-white backdrop-blur-sm border border-white/15';
-
-            const input = document.getElementById('quizAnswerInput');
-            input.value = '';
-            input.disabled = false;
-            input.focus();
-
-            document.getElementById('quizSubmitBtn').disabled = false;
-            document.getElementById('quizFeedback').classList.add('hidden');
-        };
-
-        function normalizeEnglish(str) {
-            return (str || '')
-                .toLowerCase()
-                .replace(/[^\p{L}\p{N}\s]/gu, '') // ignorar puntuación
-                .replace(/\s+/g, ' ')
-                .trim();
-        }
-
-        window.handleQuizSubmit = function(e) {
-            e.preventDefault();
-            if (!currentQuizSample) return;
-            if (quizAnswered) {
-                loadNextQuizSample();
-                return;
-            }
-
-            const input = document.getElementById('quizAnswerInput');
-            const rawUser = input.value.trim();
-            if (!rawUser) {
-                showToast('Escribe el nombre en inglés antes de comprobar.', 'error');
-                return;
-            }
-
-            quizAnswered = true;
-            input.disabled = true;
-            document.getElementById('quizSubmitBtn').disabled = true;
-
-            const isCorrect = normalizeEnglish(rawUser) === normalizeEnglish(currentQuizSample.nameEn);
-
-            // Cambiar inmediatamente a la imagen CON SEÑALIZACIONES
-            document.getElementById('quizImage').src = currentQuizSample.annotatedImage || currentQuizSample.cleanImage;
-            document.getElementById('quizImageBadge').textContent = '🖍 Estructuras señaladas';
-            document.getElementById('quizImageBadge').className = 'absolute top-3 left-3 px-3 py-1 rounded-full text-xs font-bold bg-teal-700/90 text-white backdrop-blur-sm';
-
-            const fb = document.getElementById('quizFeedback');
-            const icon = document.getElementById('quizFeedbackIcon');
-            const title = document.getElementById('quizFeedbackTitle');
-            const sub = document.getElementById('quizFeedbackSubtitle');
-
-            if (isCorrect) {
-                quizCorrect++;
-                quizStreak++;
-                fb.className = 'rounded-2xl p-5 border-2 border-emerald-300 bg-emerald-50 space-y-4 animate-fade-in';
-                icon.className = 'w-11 h-11 rounded-full bg-emerald-600 text-white flex items-center justify-center text-2xl font-extrabold shrink-0';
-                icon.textContent = '✓';
-                title.className = 'text-lg font-extrabold text-emerald-900';
-                title.textContent = '¡Correcto!';
-                sub.className = 'text-sm font-medium text-emerald-700';
-                sub.textContent = 'Has identificado la muestra correctamente.';
-            } else {
-                quizWrong++;
-                quizStreak = 0;
-                fb.className = 'rounded-2xl p-5 border-2 border-rose-300 bg-rose-50 space-y-4 animate-fade-in';
-                icon.className = 'w-11 h-11 rounded-full bg-rose-600 text-white flex items-center justify-center text-2xl font-extrabold shrink-0';
-                icon.textContent = '✗';
-                title.className = 'text-lg font-extrabold text-rose-900';
-                title.textContent = 'Incorrecto';
-                sub.className = 'text-sm font-medium text-rose-700';
-                sub.textContent = `Escribiste: "${rawUser}"`;
-            }
-
-            updateQuizScoreUI();
-            document.getElementById('quizResultEn').textContent = currentQuizSample.nameEn || '';
-            document.getElementById('quizResultEs').textContent = currentQuizSample.nameEs || '';
-            document.getElementById('quizResultDesc').textContent = currentQuizSample.description || '';
-            fb.classList.remove('hidden');
-        };
-
-        // ------------------------------------------
-        // 6. EDITOR CANVAS Y SUBIDA A FIRESTORE
-        // ------------------------------------------
-        function renderColorPalette() {
-            const container = document.getElementById('colorPalette');
-            container.innerHTML = COLORS.map(c => `
-                <button type="button" onclick="setEditorColor('${c.hex}')" title="${c.name}"
-                        class="w-6 h-6 rounded-full border-2 transition transform hover:scale-110 ${c.hex === editorColor ? 'border-slate-900 scale-110 ring-2 ring-teal-500' : 'border-slate-300'}"
-                        style="background-color: ${c.hex};"></button>
-            `).join('');
-        }
-
-        window.setEditorColor = function(hex) {
-            editorColor = hex;
-            renderColorPalette();
-        };
-
-        window.setEditorTool = function(tool) {
-            editorTool = tool;
-            const brushBtn = document.getElementById('toolBrushBtn');
-            const textBtn = document.getElementById('toolTextBtn');
-            const textBox = document.getElementById('inlineTextBox');
-            const sizeLabel = document.getElementById('sizeLabel');
-            const slider = document.getElementById('toolSizeSlider');
-
-            if (tool === 'brush') {
-                brushBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-700 text-white transition';
-                textBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 transition';
-                textBox.classList.add('hidden');
-                sizeLabel.textContent = 'Grosor:';
-                slider.min = 2; slider.max = 14; slider.value = 4;
-                editorSize = 4;
-                canvas.style.cursor = 'crosshair';
-            } else {
-                textBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-700 text-white transition';
-                brushBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 transition';
-                textBox.classList.remove('hidden');
-                sizeLabel.textContent = 'Tamaño:';
-                slider.min = 14; slider.max = 36; slider.value = 22;
-                editorSize = 22;
-                canvas.style.cursor = 'text';
-                document.getElementById('inlineTextInput').focus();
-            }
-            document.getElementById('toolSizeValue').textContent = editorSize;
-        };
-
-        document.getElementById('toolSizeSlider').addEventListener('input', (e) => {
-            editorSize = parseInt(e.target.value, 10);
-            document.getElementById('toolSizeValue').textContent = editorSize;
-        });
-
-        // Carga de archivo de imagen
-        const fileInput = document.getElementById('photoFileInput');
-        const dropZone = document.getElementById('dropZone');
-
-        fileInput.addEventListener('change', (e) => {
-            if (e.target.files && e.target.files[0]) loadPhotoToCanvas(e.target.files[0]);
-        });
-        dropZone.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            dropZone.classList.add('border-teal-500', 'bg-teal-50/60');
-        });
-        dropZone.addEventListener('dragleave', () => {
-            dropZone.classList.remove('border-teal-500', 'bg-teal-50/60');
-        });
-        dropZone.addEventListener('drop', (e) => {
-            e.preventDefault();
-            dropZone.classList.remove('border-teal-500', 'bg-teal-50/60');
-            if (e.dataTransfer.files && e.dataTransfer.files[0]) loadPhotoToCanvas(e.dataTransfer.files[0]);
-        });
-
-        function loadPhotoToCanvas(file) {
-            if (!file.type.startsWith('image/')) {
-                showToast('Selecciona un archivo de imagen válido.', 'error');
-                return;
-            }
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-                const img = new Image();
-                img.onload = () => {
-                    // Redimensionar a un máximo de 800px de ancho para optimizar peso en Firestore
-                    const maxWidth = 800;
-                    let w = img.width;
-                    let h = img.height;
-                    if (w > maxWidth) {
-                        h = Math.round((h * maxWidth) / w);
-                        w = maxWidth;
-                    }
-                    canvas.width = w;
-                    canvas.height = h;
-                    baseImage = img;
-                    annotations = [];
-
-                    document.getElementById('dropZone').classList.add('hidden');
-                    document.getElementById('editorContainer').classList.remove('hidden');
-                    document.getElementById('changePhotoBtn').classList.remove('hidden');
-                    redrawCanvas();
-                };
-                img.src = ev.target.result;
-            };
-            reader.readAsDataURL(file);
-        }
-
-        function getCanvasCoords(e) {
-            const rect = canvas.getBoundingClientRect();
-            const scaleX = canvas.width / rect.width;
-            const scaleY = canvas.height / rect.height;
-            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-            return {
-                x: (clientX - rect.left) * scaleX,
-                y: (clientY - rect.top) * scaleY
-            };
-        }
-
-        function onPointerDown(e) {
-            if (!baseImage) return;
-            e.preventDefault();
-            const pos = getCanvasCoords(e);
-
-            if (editorTool === 'text') {
-                const labelText = document.getElementById('inlineTextInput').value.trim();
-                if (!labelText) {
-                    showToast('Escribe primero el texto en la caja superior.', 'error');
-                    document.getElementById('inlineTextInput').focus();
-                    return;
-                }
-                annotations.push({
-                    type: 'text',
-                    x: pos.x,
-                    y: pos.y,
-                    text: labelText,
-                    color: editorColor,
-                    size: editorSize
-                });
-                document.getElementById('inlineTextInput').value = '';
-                redrawCanvas();
-                return;
-            }
-
-            isDrawing = true;
-            currentStroke = { type: 'stroke', color: editorColor, size: editorSize, points: [pos] };
-            annotations.push(currentStroke);
-            redrawCanvas();
-        }
-
-        function onPointerMove(e) {
-            if (!isDrawing || !currentStroke) return;
-            e.preventDefault();
-            currentStroke.points.push(getCanvasCoords(e));
-            redrawCanvas();
-        }
-
-        function onPointerUp() {
-            isDrawing = false;
-            currentStroke = null;
-        }
-
-        canvas.addEventListener('mousedown', onPointerDown);
-        canvas.addEventListener('mousemove', onPointerMove);
-        window.addEventListener('mouseup', onPointerUp);
-        canvas.addEventListener('touchstart', onPointerDown, { passive: false });
-        canvas.addEventListener('touchmove', onPointerMove, { passive: false });
-        window.addEventListener('touchend', onPointerUp);
-
-        window.undoAnnotation = function() {
-            if (annotations.length > 0) {
-                annotations.pop();
-                redrawCanvas();
-            }
-        };
-
-        window.clearAnnotations = function() {
-            annotations = [];
-            redrawCanvas();
-        };
-
-        function redrawCanvas() {
-            if (!baseImage) return;
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            ctx.drawImage(baseImage, 0, 0, canvas.width, canvas.height);
-
-            annotations.forEach(item => {
-                if (item.type === 'stroke' && item.points.length > 0) {
-                    ctx.save();
-                    ctx.strokeStyle = item.color;
-                    ctx.lineWidth = item.size;
-                    ctx.lineCap = 'round';
-                    ctx.lineJoin = 'round';
-                    ctx.beginPath();
-                    ctx.moveTo(item.points[0].x, item.points[0].y);
-                    for (let i = 1; i < item.points.length; i++) {
-                        ctx.lineTo(item.points[i].x, item.points[i].y);
-                    }
-                    ctx.stroke();
-                    ctx.restore();
-                } else if (item.type === 'text') {
-                    ctx.save();
-                    ctx.font = `bold ${item.size}px Inter, sans-serif`;
-                    ctx.textBaseline = 'middle';
-                    // Contorno de alto contraste para legibilidad sobre cualquier tinción
-                    ctx.strokeStyle = item.color === '#0f172a' ? 'rgba(255,255,255,0.92)' : 'rgba(15,23,42,0.9)';
-                    ctx.lineWidth = Math.max(4, Math.round(item.size / 5));
-                    ctx.lineJoin = 'round';
-                    ctx.strokeText(item.text, item.x, item.y);
-                    ctx.fillStyle = item.color;
-                    ctx.fillText(item.text, item.x, item.y);
-                    ctx.restore();
-                }
-            });
-        }
-
-        // Guardar en Firestore con compresión JPEG 0.72 (máx 800px)
-        window.handleSaveSample = async function(e) {
-            e.preventDefault();
-            if (!baseImage) {
-                showToast('Debes subir una foto antes de guardar.', 'error');
-                return;
-            }
-
-            const nameEn = document.getElementById('inputNameEn').value.trim();
-            const nameEs = document.getElementById('inputNameEs').value.trim();
-            const description = document.getElementById('inputDescription').value.trim();
-            const author = document.getElementById('inputAuthor').value.trim();
-
-            const saveBtn = document.getElementById('saveSampleBtn');
-            const spinner = document.getElementById('saveSpinner');
-            const btnText = document.getElementById('saveBtnText');
-
-            saveBtn.disabled = true;
-            spinner.classList.remove('hidden');
-            btnText.textContent = 'Guardando en Firebase...';
-
-            try {
-                // 1. Imagen limpia comprimida (JPEG 0.72)
-                const cleanCanvas = document.createElement('canvas');
-                cleanCanvas.width = canvas.width;
-                cleanCanvas.height = canvas.height;
-                cleanCanvas.getContext('2d').drawImage(baseImage, 0, 0, canvas.width, canvas.height);
-                const cleanImage = cleanCanvas.toDataURL('image/jpeg', 0.72);
-
-                // 2. Imagen señalizada comprimida (JPEG 0.72)
-                redrawCanvas();
-                const annotatedImage = canvas.toDataURL('image/jpeg', 0.72);
-
-                await addDoc(muestrasCol, {
-                    nameEn,
-                    nameEs,
-                    description,
-                    author: author || 'Anónimo',
-                    cleanImage,
-                    annotatedImage,
-                    createdAt: serverTimestamp()
-                });
-
-                // Limpiar formulario y editor
-                document.getElementById('uploadForm').reset();
-                baseImage = null;
-                annotations = [];
-                fileInput.value = '';
-                document.getElementById('dropZone').classList.remove('hidden');
-                document.getElementById('editorContainer').classList.add('hidden');
-                document.getElementById('changePhotoBtn').classList.add('hidden');
-
-                showToast('¡Muestra guardada y compartida con éxito!', 'success');
-                switchTab('gallery');
-            } catch (err) {
-                console.error('Error al guardar en Firestore:', err);
-                const msg = err.code === 'permission-denied'
-                    ? 'Permiso denegado: revisa las reglas de seguridad de Firestore.'
-                    : 'Error al guardar la muestra en Firebase.';
-                showToast(msg, 'error');
-            } finally {
-                saveBtn.disabled = false;
-                spinner.classList.add('hidden');
-                btnText.textContent = 'Guardar muestra en Firebase';
-            }
-        };
-
-        // ------------------------------------------
-        // 7. UTILIDADES
-        // ------------------------------------------
-        function showToast(message, type = 'success') {
-            const container = document.getElementById('toastContainer');
-            const toast = document.createElement('div');
-            const bg = type === 'success' ? 'bg-emerald-700 text-white' : 'bg-rose-600 text-white';
-            toast.className = `${bg} px-4 py-3 rounded-xl shadow-lg text-sm font-semibold pointer-events-auto animate-fade-in`;
-            toast.textContent = message;
-            container.appendChild(toast);
-            setTimeout(() => toast.remove(), 4000);
-        }
-
-        function escapeHtml(str) {
-            return String(str || '')
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
-        }
-
-        // Inicializar paleta de colores
-        renderColorPalette();
-    </script>
+        // Resetear formulario
+        document.getElementById("imageUpload").value = "";
+        document.getElementById("nameEn").value = "";
+        document.getElementById("nameEs").value = "";
+        document.getElementById("descInput").value = "";
+        baseImage = null;
+        canvas.style.display = "none";
+        document.getElementById("canvasPlaceholder").style.display = "inline";
+        alert("¡Muestra guardada correctamente!");
+        document.querySelector('nav button[data-tab="galeria"]').click();
+      } catch (err) {
+        alert("Error al guardar: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Guardar y publicar muestra";
+      }
+    });
+
+    // Modo Test
+    function loadNextQuiz() {
+      const empty = document.getElementById("quizEmpty");
+      const content = document.getElementById("quizContent");
+      const fb = document.getElementById("quizFeedback");
+
+      if (!samples.length) {
+        empty.style.display = "block";
+        content.style.display = "none";
+        currentQuiz = null;
+        return;
+      }
+
+      empty.style.display = "none";
+      content.style.display = "block";
+      fb.className = "feedback";
+      document.getElementById("quizAnswer").value = "";
+
+      currentQuiz = samples[Math.floor(Math.random() * samples.length)];
+      document.getElementById("quizImg").src = currentQuiz.cleanImg;
+    }
+
+    function normalize(str) {
+      return (str || "").toLowerCase().trim().replace(/\s+/g, " ");
+    }
+
+    document.getElementById("checkQuizBtn").addEventListener("click", () => {
+      if (!currentQuiz) return;
+      const userAns = normalize(document.getElementById("quizAnswer").value);
+      const correctAns = normalize(currentQuiz.nameEn);
+      const fb = document.getElementById("quizFeedback");
+      const badge = document.getElementById("quizBadge");
+
+      // Mostrar imagen señalada siempre tras responder
+      document.getElementById("quizImg").src = currentQuiz.annotatedImg || currentQuiz.cleanImg;
+
+      if (userAns === correctAns) {
+        hits++;
+        fb.className = "feedback ok";
+        badge.textContent = "✓ ¡Correcto!";
+      } else {
+        misses++;
+        fb.className = "feedback fail";
+        badge.textContent = "✗ Incorrecto";
+      }
+
+      document.getElementById("quizStats").textContent = `Aciertos: ${hits} | Fallos: ${misses}`;
+      document.getElementById("quizCorrectNames").textContent = `${currentQuiz.nameEn} (${currentQuiz.nameEs})`;
+      document.getElementById("quizDesc").textContent = currentQuiz.description || "Sin descripción añadida.";
+    });
+
+    document.getElementById("nextQuizBtn").addEventListener("click", loadNextQuiz);
+  </script>
 </body>
 </html>
-```
